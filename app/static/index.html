@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Real-Time Streaming Voice Co-Pilot</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 780px; margin: 40px auto; padding: 0 20px; background: #f8fafc; color: #0f172a; }
+    h1 { font-size: 24px; margin-bottom: 6px; }
+    .sub { color: #64748b; margin-bottom: 24px; }
+    .row { display: flex; gap: 10px; margin-bottom: 16px; }
+    input { flex: 1; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
+    button { padding: 10px 18px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 14px; }
+    .send { background: #2563eb; color: #fff; }
+    .barge { background: #dc2626; color: #fff; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; }
+    .val { font-size: 22px; font-weight: 700; color: #2563eb; }
+    .lbl { font-size: 12px; color: #64748b; margin-top: 2px; }
+    .log { background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 16px; min-height: 220px; white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>Real-Time Streaming Voice Co-Pilot</h1>
+  <div class="sub">Duplex WebSocket (<code>/ws/voice</code>) · Clause-level LLM→TTS streaming · Instant barge-in cancellation</div>
+
+  <div class="row">
+    <input id="prompt" value="Explain how WebSocket barge-in cancellation works in three short sentences." />
+    <button class="send" onclick="sendTurn('clause_stream')">Stream</button>
+    <button class="barge" onclick="bargeIn()">Barge-In (Stop)</button>
+  </div>
+
+  <div class="metrics">
+    <div class="card"><div class="val" id="m-ttft">—</div><div class="lbl">LLM TTFT (ms)</div></div>
+    <div class="card"><div class="val" id="m-ttfb">—</div><div class="lbl">First Audio TTFB (ms)</div></div>
+    <div class="card"><div class="val" id="m-chunks">0</div><div class="lbl">Audio Chunks</div></div>
+    <div class="card"><div class="val" id="m-cancel">—</div><div class="lbl">Barge-In Cancel (ms)</div></div>
+  </div>
+
+  <div class="log" id="out">Connecting to /ws/voice...</div>
+
+  <script>
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${proto}://${location.host}/ws/voice`);
+    const out = document.getElementById("out");
+    let chunks = 0;
+
+    ws.onopen = () => { out.textContent = "[connected] Ready.\n"; };
+    ws.onmessage = (e) => {
+      const ev = JSON.parse(e.data);
+      if (ev.event_type === "turn_start") {
+        chunks = 0;
+        document.getElementById("m-chunks").textContent = "0";
+        out.textContent += `\n--- Turn #${ev.turn_id} ---\n`;
+      } else if (ev.event_type === "llm_token") {
+        out.textContent += ev.text;
+      } else if (ev.event_type === "audio_chunk") {
+        chunks += 1;
+        document.getElementById("m-chunks").textContent = String(chunks);
+      } else if (ev.event_type === "turn_complete" && ev.metrics) {
+        document.getElementById("m-ttft").textContent = ev.metrics.llm_ttft_ms;
+        document.getElementById("m-ttfb").textContent = ev.metrics.first_audio_ttfb_ms;
+        out.textContent += `\n[done] total=${ev.metrics.total_turn_ms} ms\n`;
+      } else if (ev.event_type === "barge_in_ack" && ev.metrics) {
+        document.getElementById("m-cancel").textContent = ev.metrics.barge_in_cancel_ms;
+        out.textContent += `\n[barge-in] cancelled in ${ev.metrics.barge_in_cancel_ms} ms\n`;
+      }
+    };
+
+    function sendTurn(mode) {
+      ws.send(JSON.stringify({ type: "user_turn", text: document.getElementById("prompt").value, mode }));
+    }
+    function bargeIn() {
+      ws.send(JSON.stringify({ type: "barge_in" }));
+    }
+  </script>
+</body>
+</html>
