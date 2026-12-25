@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# Environment & secrets
+.env
+.env.local
+
+# Runtime artifacts
+artifacts/*.json
+artifacts/*.jsonl
+!artifacts/.gitkeep
+
+# OS & editor
+.DS_Store
+.vscode/
+.idea/
+
+# Personal scratch notes
+*.notes.md
+SCRATCH.md
